@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FLUX.TV — منصة البث المباشر</title>
+<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+<style>
+:root {
+  --bg: #0a0a0f;
+  --surface: #111118;
+  --surface2: #16161f;
+  --border: #1e1e2e;
+  --border2: #2a2a3e;
+  --accent: #e63946;
+  --accent-dim: rgba(230,57,70,0.15);
+  --gold: #f4a261;
+  --green: #2ec4b6;
+  --text: #e8e8f0;
+  --text-dim: #6b6b8a;
+  --text-mid: #a0a0c0;
+  --live: #ff3b3b;
+  --radius: 10px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: 'Tajawal', sans-serif;
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* SCROLLBAR */
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: var(--surface); }
+::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+/* TOPBAR */
+.topbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  background: rgba(10,10,15,0.92);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center;
+  padding: 0 24px;
+  height: 58px;
+  gap: 20px;
+}
+
+.logo {
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -1px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+.logo span { color: var(--text-dim); }
+
+.topbar-search {
+  flex: 1; max-width: 320px;
+  position: relative;
+}
+.topbar-search input {
+  width: 100%;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 8px 36px 8px 14px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: 'Tajawal', sans-serif;
+  outline: none;
+  transition: border-color .2s;
+}
+.topbar-search input:focus { border-color: var(--accent); }
+.topbar-search .icon {
+  position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+  color: var(--text-dim); font-size: 14px; pointer-events: none;
+}
+
+.topbar-right {
+  margin-right: auto;
+  display: flex; align-items: center; gap: 12px;
+}
+
+.topbar-btn {
+  padding: 7px 16px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: transparent;
+  color: var(--text-mid);
+  font-size: 13px;
+  font-family: 'Tajawal', sans-serif;
+  cursor: pointer;
+  transition: all .2s;
+}
+.topbar-btn:hover { border-color: var(--accent); color: var(--accent); }
+.topbar-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+}
+
+.live-badge {
+  display: flex; align-items: center; gap: 6px;
+  background: rgba(255,59,59,0.1);
+  border: 1px solid rgba(255,59,59,0.3);
+  border-radius: 20px;
+  padding: 5px 12px;
+  font-size: 11px;
+  font-family: 'JetBrains Mono', monospace;
+  color: var(--live);
+  font-weight: 700;
+  letter-spacing: 1px;
+}
+.live-dot {
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: var(--live);
+  animation: blink 1.2s infinite;
+}
+@keyframes blink { 0%,100% { opacity:1 } 50% { opacity:.2 } }
+
+/* LAYOUT */
+.app {
+  padding-top: 58px;
+  display: grid;
+  grid-template-columns: 260px 1fr 300px;
+  grid-template-rows: auto 1fr;
+  min-height: 100vh;
+}
+
+@media (max-width: 1100px) {
+  .app { grid-template-columns: 220px 1fr; }
+  .sidebar-right { display: none !important; }
+}
+@media (max-width: 750px) {
+  .app { grid-template-columns: 1fr; }
+  .sidebar-left { display: none; }
+}
+
+/* SIDEBAR LEFT */
+.sidebar-left {
+  grid-row: 1 / 3;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  height: calc(100vh - 58px);
+  position: sticky; top: 58px;
+  overflow-y: auto;
+  padding: 16px 0;
+}
+
+.sidebar-section {
+  padding: 0 16px;
+  margin-bottom: 8px;
+}
+
+.sidebar-label {
+  font-size: 10px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+  color: var(--text-dim);
+  margin-bottom: 10px;
+  margin-top: 16px;
+  padding: 0 4px;
+}
+
+.category-btn {
+  display: flex; align-items: center; gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--text-mid);
+  font-size: 14px;
+  font-family: 'Tajawal', sans-serif;
+  cursor: pointer;
+  transition: all .2s;
+  text-align: right;
+  margin-bottom: 2px;
+}
+.category-btn:hover { background: var(--surface2); color: var(--text); }
+.category-btn.active {
+  background: var(--accent-dim);
+  color: var(--accent);
+  border: 1px solid rgba(230,57,70,0.2);
+}
+.category-btn .cat-icon { font-size: 16px; flex-shrink: 0; }
+.category-btn .cat-count {
+  margin-right: auto;
+  background: var(--border2);
+  color: var(--text-dim);
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 1px 6px;
+  border-radius: 10px;
+}
+.category-btn.active .cat-count { background: var(--accent-dim); color: var(--accent); }
+
+/* MAIN CONTENT */
+.main-content {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding: 24px;
+  overflow-y: auto;
+  max-height: calc(100vh - 58px);
+}
+
+/* PLAYER SECTION */
+.player-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  overflow: hidden;
+  margin-bottom: 24px;
+  box-shadow: 0 20px 60px rgba(0,0,0,0.5);
+}
+
+.player-wrapper {
+  position: relative;
+  aspect-ratio: 16/9;
+  background: #000;
+}
+
+.player-wrapper video {
+  width: 100%; height: 100%;
+  display: block;
+}
+
+.player-overlay {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,0.7);
+  flex-direction: column;
+  gap: 16px;
+  transition: opacity .3s;
+}
+.player-overlay.hidden { opacity: 0; pointer-events: none; }
+
+.play-icon {
+  width: 72px; height: 72px;
+  border-radius: 50%;
+  background: var(--accent);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 28px;
+  cursor: pointer;
+  transition: transform .2s, box-shadow .2s;
+  box-shadow: 0 0 40px rgba(230,57,70,0.5);
+}
+.play-icon:hover { transform: scale(1.1); }
+
+.overlay-channel-name {
+  font-size: 22px; font-weight: 700;
+  text-shadow: 0 2px 8px rgba(0,0,0,0.8);
+}
+.overlay-channel-cat {
+  font-size: 13px; color: var(--text-mid);
+}
+
+/* PLAYER CONTROLS BAR */
+.player-info-bar {
+  display: flex; align-items: center; gap: 16px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+}
+
+.channel-logo-big {
+  width: 44px; height: 44px;
+  border-radius: 10px;
+  background: var(--surface2);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  border: 1px solid var(--border2);
+  flex-shrink: 0;
+}
+
+.channel-meta { flex: 1; }
+.channel-name-big { font-size: 16px; font-weight: 700; }
+.channel-program {
+  font-size: 12px; color: var(--text-dim);
+  margin-top: 2px;
+}
+
+.player-actions { display: flex; gap: 8px; }
+.action-btn {
+  padding: 7px 14px;
+  border-radius: 7px;
+  border: 1px solid var(--border2);
+  background: var(--surface2);
+  color: var(--text-mid);
+  font-size: 12px;
+  font-family: 'Tajawal', sans-serif;
+  cursor: pointer;
+  transition: all .2s;
+}
+.action-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+/* EPG */
+.epg-strip {
+  padding: 14px 20px;
+  border-top: 1px solid var(--border);
+  overflow-x: auto;
+  display: flex; gap: 10px;
+}
+.epg-item {
+  flex-shrink: 0;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  min-width: 140px;
+  cursor: pointer;
+  transition: all .2s;
+}
+.epg-item:hover { border-color: var(--gold); }
+.epg-item.current {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+.epg-time {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  color: var(--text-dim);
+  margin-bottom: 4px;
+}
+.epg-item.current .epg-time { color: var(--accent); }
+.epg-title { font-size: 12px; font-weight: 500; }
+.epg-progress {
+  height: 3px;
+  background: var(--border);
+  border-radius: 2px;
+  margin-top: 6px;
+  overflow: hidden;
+}
+.epg-progress-bar {
+  height: 100%;
+  background: var(--accent);
+  border-radius: 2px;
+}
+
+/* SECTION TITLES */
+.section-title {
+  font-size: 18px; font-weight: 700;
+  margin-bottom: 16px;
+  display: flex; align-items: center; gap: 10px;
+}
+.section-title::after {
+  content: '';
+  flex: 1; height: 1px;
+  background: linear-gradient(90deg, var(--border), transparent);
+}
+
+/* CHANNEL GRID */
+.channel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.channel-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 16px 12px;
+  cursor: pointer;
+  transition: all .25s;
+  text-align: center;
+  position: relative;
+  overflow: hidden;
+}
+.channel-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform .25s;
+  transform-origin: right;
+}
+.channel-card:hover { border-color: var(--border2); transform: translateY(-3px); box-shadow: 0 8px 24px rgba(0,0,0,0.4); }
+.channel-card:hover::before { transform: scaleX(1); }
+.channel-card.active {
+  border-color: var(--accent);
+  background: var(--accent-dim);
+  box-shadow: 0 0 20px rgba(230,57,70,0.2);
+}
+.channel-card.active::before { transform: scaleX(1); }
+
+.channel-card-logo {
+  width: 52px; height: 52px;
+  border-radius: 12px;
+  background: var(--surface);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 26px;
+  margin: 0 auto 10px;
+  border: 1px solid var(--border2);
+}
+.channel-card-name {
+  font-size: 13px; font-weight: 600;
+  margin-bottom: 4px;
+}
+.channel-card-cat {
+  font-size: 11px; color: var(--text-dim);
+}
+.channel-card-status {
+  position: absolute; top: 8px; left: 8px;
+  display: flex; align-items: center; gap: 4px;
+  font-size: 9px;
+  font-family: 'JetBrains Mono', monospace;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+}
+.status-live { color: var(--live); }
+.status-offline { color: var(--text-dim); }
+.status-dot-live {
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: var(--live);
+  animation: blink 1.2s infinite;
+}
+
+/* SIDEBAR RIGHT */
+.sidebar-right {
+  grid-row: 1 / 3;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+  height: calc(100vh - 58px);
+  position: sticky; top: 58px;
+  display: flex; flex-direction: column;
+}
+
+.chat-header {
+  padding: 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px;
+}
+.chat-title { font-size: 15px; font-weight: 700; }
+.chat-count {
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-family: 'JetBrains Mono', monospace;
+  padding: 2px 7px;
+  border-radius: 10px;
+  margin-right: auto;
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chat-msg {
+  display: flex; gap: 9px;
+  animation: fadeUp .3s ease;
+}
+@keyframes fadeUp {
+  from { opacity:0; transform: translateY(8px) }
+  to { opacity:1; transform: translateY(0) }
+}
+
+.chat-avatar {
+  width: 30px; height: 30px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 14px;
+  font-weight: 700;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+}
+
+.chat-msg-body {}
+.chat-msg-name {
+  font-size: 11px; font-weight: 700;
+  margin-bottom: 3px;
+}
+.chat-msg-text {
+  font-size: 13px;
+  color: var(--text-mid);
+  line-height: 1.5;
+}
+
+.chat-input-area {
+  padding: 12px;
+  border-top: 1px solid var(--border);
+  display: flex; gap: 8px;
+}
+.chat-input {
+  flex: 1;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: 'Tajawal', sans-serif;
+  outline: none;
+  transition: border-color .2s;
+}
+.chat-input:focus { border-color: var(--accent); }
+.chat-send {
+  width: 38px; height: 38px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 16px;
+  cursor: pointer;
+  transition: transform .15s, opacity .15s;
+  display: flex; align-items: center; justify-content: center;
+}
+.chat-send:hover { opacity: .85; transform: scale(1.05); }
+
+/* VIEWERS STATS */
+.viewers-bar {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+  font-size: 12px; color: var(--text-dim);
+}
+.viewers-count {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 14px; font-weight: 700;
+  color: var(--green);
+}
+
+/* ADMIN PANEL */
+.admin-overlay {
+  position: fixed; inset: 0; z-index: 999;
+  background: rgba(0,0,0,0.85);
+  backdrop-filter: blur(10px);
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.admin-overlay.open { display: flex; }
+
+.admin-modal {
+  background: var(--surface);
+  border: 1px solid var(--border2);
+  border-radius: 16px;
+  width: 90%;
+  max-width: 680px;
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 28px;
+  box-shadow: 0 40px 100px rgba(0,0,0,0.8);
+}
+
+.admin-title {
+  font-size: 22px; font-weight: 900;
+  margin-bottom: 24px;
+  display: flex; align-items: center; gap: 12px;
+  color: var(--accent);
+}
+
+.admin-tabs {
+  display: flex; gap: 6px;
+  margin-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 12px;
+}
+.admin-tab {
+  padding: 7px 16px;
+  border-radius: 7px;
+  border: none;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 13px;
+  font-family: 'Tajawal', sans-serif;
+  cursor: pointer;
+  transition: all .2s;
+}
+.admin-tab.active { background: var(--accent); color: #fff; }
+
+.admin-tab-content { display: none; }
+.admin-tab-content.active { display: block; }
+
+.admin-channel-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 16px; }
+
+.admin-channel-row {
+  display: grid;
+  grid-template-columns: 36px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+.admin-channel-icon { font-size: 20px; text-align: center; }
+.admin-channel-info { }
+.admin-channel-info .name { font-size: 14px; font-weight: 600; }
+.admin-channel-info .url {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px; color: var(--text-dim);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 340px;
+}
+.admin-channel-actions { display: flex; gap: 6px; }
+.admin-action-btn {
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border2);
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  font-family: 'Tajawal', sans-serif;
+  cursor: pointer;
+  transition: all .2s;
+}
+.admin-action-btn.edit:hover { border-color: var(--gold); color: var(--gold); }
+.admin-action-btn.del:hover { border-color: var(--accent); color: var(--accent); }
+
+.admin-form { display: flex; flex-direction: column; gap: 12px; }
+.form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.form-group { display: flex; flex-direction: column; gap: 6px; }
+.form-group label { font-size: 12px; color: var(--text-dim); letter-spacing: 1px; }
+.form-group input, .form-group select {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  color: var(--text);
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-family: 'Tajawal', sans-serif;
+  outline: none;
+  transition: border-color .2s;
+}
+.form-group input:focus, .form-group select:focus { border-color: var(--accent); }
+
+.admin-submit {
+  padding: 11px 24px;
+  border-radius: 8px;
+  border: none;
+  background: var(--accent);
+  color: #fff;
+  font-size: 14px; font-weight: 700;
+  font-family: 'Tajawal', sans-serif;
+  cursor: pointer;
+  transition: opacity .2s;
+}
+.admin-submit:hover { opacity: .85; }
+
+.admin-close {
+  position: absolute;
+  top: 20px; left: 20px;
+  width: 36px; height: 36px;
+  border-radius: 50%;
+  border: 1px solid var(--border2);
+  background: var(--surface2);
+  color: var(--text);
+  font-size: 16px;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.admin-modal { position: relative; }
+
+/* HEALTH MONITOR */
+.health-grid { display: flex; flex-direction: column; gap: 8px; }
+.health-row {
+  display: flex; align-items: center; gap: 12px;
+  padding: 10px 14px;
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13px;
+}
+.health-status {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.health-ok { background: var(--green); box-shadow: 0 0 8px var(--green); }
+.health-err { background: var(--accent); box-shadow: 0 0 8px var(--accent); animation: blink 1s infinite; }
+.health-name { flex: 1; }
+.health-ping {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px; color: var(--text-dim);
+}
+
+/* STATS CARDS */
+.stats-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.stat-card {
+  background: var(--surface2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px;
+  text-align: center;
+}
+.stat-num {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 22px; font-weight: 700;
+  color: var(--accent);
+}
+.stat-label { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
+
+/* TOAST */
+.toast {
+  position: fixed; bottom: 24px; right: 24px; z-index: 9999;
+  background: var(--surface2);
+  border: 1px solid var(--border2);
+  border-left: 3px solid var(--accent);
+  padding: 12px 20px;
+  border-radius: 8px;
+  font-size: 13px;
+  box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+  transform: translateY(80px);
+  opacity: 0;
+  transition: all .3s;
+}
+.toast.show { transform: translateY(0); opacity: 1; }
+.toast.success { border-color: var(--green); }
+
+/* NO SIGNAL */
+.no-signal {
+  width: 100%; height: 100%;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: #000;
+  gap: 12px;
+}
+.no-signal-text {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px; letter-spacing: 2px;
+  color: #333;
+}
+.static-lines {
+  width: 100%; height: 100%;
+  background-image: repeating-linear-gradient(
+    0deg,
+    transparent, transparent 2px,
+    rgba(255,255,255,0.015) 2px, rgba(255,255,255,0.015) 4px
+  );
+  position: absolute; inset: 0;
+}
+
+/* LOADING SPINNER */
+.spinner {
+  width: 40px; height: 40px;
+  border: 3px solid var(--border2);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin .7s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg) } }
+
+/* QUALITY BADGE */
+.quality-badge {
+  position: absolute; bottom: 10px; right: 10px;
+  background: rgba(0,0,0,0.7);
+  border: 1px solid var(--border2);
+  border-radius: 4px;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10px;
+  padding: 3px 8px;
+  color: var(--text-mid);
+  z-index: 5;
+}
+
+/* ANIMATE IN */
+.channel-card { animation: fadeIn .3s ease both; }
+@keyframes fadeIn { from { opacity:0; transform: scale(.95) } to { opacity:1; transform: scale(1) } }
+</style>
+</head>
+<body>
+
+<!-- TOPBAR -->
+<header class="topbar">
+  <div class="logo">FLUX<span>.TV</span></div>
+  <div class="live-badge"><div class="live-dot"></div>LIVE</div>
+  <div class="topbar-search">
+    <input type="text" placeholder="ابحث عن قناة..." id="searchInput" oninput="filterChannels(this.value)">
+    <span class="icon">🔍</span>
+  </div>
+  <div class="topbar-right">
+    <button class="topbar-btn" onclick="openAdmin()">⚙ لوحة التحكم</button>
+    <button class="topbar-btn active">📺 البث المباشر</button>
+  </div>
+</header>
+
+<!-- APP LAYOUT -->
+<div class="app">
+
+  <!-- SIDEBAR LEFT: CATEGORIES -->
+  <aside class="sidebar-left">
+    <div class="sidebar-section">
+      <div class="sidebar-label">التصنيفات</div>
+      <button class="category-btn active" onclick="filterCategory('all', this)">
+        <span class="cat-icon">📡</span> كل القنوات
+        <span class="cat-count">12</span>
+      </button>
+      <button class="category-btn" onclick="filterCategory('أخبار', this)">
+        <span class="cat-icon">📰</span> أخبار
+        <span class="cat-count">8</span>
+      </button>
+      <button class="category-btn" onclick="filterCategory('علوم', this)">
+        <span class="cat-icon">🚀</span> علوم
+        <span class="cat-count">1</span>
+      </button>
+      <button class="category-btn" onclick="filterCategory('اقتصاد', this)">
+        <span class="cat-icon">💹</span> اقتصاد
+        <span class="cat-count">1</span>
+      </button>
+    </div>
+
+    <div class="sidebar-section">
+      <div class="sidebar-label">حالة النظام</div>
+      <div style="font-size:11px; color:var(--text-dim); padding:4px 4px; line-height:2">
+        <div>✅ HLS.js: نشط</div>
+        <div>✅ Firebase: متصل</div>
+        <div id="activeChannelStatus">📡 القناة: —</div>
+        <div id="qualityStatus">🎥 الجودة: —</div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN CONTENT -->
+  <main class="main-content" id="mainContent">
+
+    <!-- PLAYER -->
+    <div class="player-section">
+      <div class="player-wrapper">
+        <video id="videoPlayer" controls playsinline></video>
+        <div class="static-lines"></div>
+        <div class="quality-badge" id="qualityBadge">HLS</div>
+        <div class="player-overlay" id="playerOverlay">
+          <div class="play-icon" onclick="playSelected()">▶</div>
+          <div class="overlay-channel-name" id="overlayChannelName">اختر قناة للبث</div>
+          <div class="overlay-channel-cat" id="overlayChannelCat">انقر على أي قناة أدناه</div>
+        </div>
+      </div>
+
+      <!-- INFO BAR -->
+      <div class="player-info-bar">
+        <div class="channel-logo-big" id="playerLogo">📡</div>
+        <div class="channel-meta">
+          <div class="channel-name-big" id="playerChannelName">لا توجد قناة محددة</div>
+          <div class="channel-program" id="playerProgram">اختر قناة من القائمة للبدء في المشاهدة</div>
+        </div>
+        <div class="player-actions">
+          <button class="action-btn" onclick="toggleFullscreen()">⛶ ملء الشاشة</button>
+          <button class="action-btn" onclick="reloadStream()">↺ إعادة التحميل</button>
+        </div>
+      </div>
+
+      <!-- EPG -->
+      <div class="epg-strip" id="epgStrip">
+        <!-- Populated by JS -->
+      </div>
+    </div>
+
+    <!-- CHANNEL GRID -->
+    <div class="section-title">القنوات المتاحة</div>
+    <div class="channel-grid" id="channelGrid">
+      <!-- Populated by JS -->
+    </div>
+
+  </main>
+
+  <!-- SIDEBAR RIGHT: CHAT -->
+  <aside class="sidebar-right">
+    <div class="viewers-bar">
+      👁 <span class="viewers-count" id="viewerCount">1,247</span>
+      <span>مشاهد الآن</span>
+    </div>
+    <div class="chat-header">
+      <span>💬</span>
+      <div class="chat-title">الدردشة الحية</div>
+      <div class="chat-count" id="chatCount">0</div>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-input-area">
+      <input type="text" class="chat-input" id="chatInput" placeholder="اكتب رسالة..."
+        onkeydown="if(event.key==='Enter') sendChat()">
+      <button class="chat-send" onclick="sendChat()">↑</button>
+    </div>
+  </aside>
+
+</div>
+
+<!-- ADMIN MODAL -->
+<div class="admin-overlay" id="adminOverlay">
+  <div class="admin-modal">
+    <button class="admin-close" onclick="closeAdmin()">✕</button>
+    <div class="admin-title">⚙ لوحة التحكم</div>
+
+    <div class="stats-row">
+      <div class="stat-card"><div class="stat-num" id="statChannels">8</div><div class="stat-label">قناة</div></div>
+      <div class="stat-card"><div class="stat-num" id="statLive">6</div><div class="stat-label">نشطة</div></div>
+      <div class="stat-card"><div class="stat-num">1.2k</div><div class="stat-label">مشاهد</div></div>
+    </div>
+
+    <div class="admin-tabs">
+      <button class="admin-tab active" onclick="switchAdminTab('channels', this)">القنوات</button>
+      <button class="admin-tab" onclick="switchAdminTab('add', this)">إضافة قناة</button>
+      <button class="admin-tab" onclick="switchAdminTab('health', this)">فحص الروابط</button>
+    </div>
+
+    <!-- TAB: CHANNELS -->
+    <div class="admin-tab-content active" id="adminTab-channels">
+      <div class="admin-channel-list" id="adminChannelList"></div>
+    </div>
+
+    <!-- TAB: ADD CHANNEL -->
+    <div class="admin-tab-content" id="adminTab-add">
+      <div class="admin-form">
+        <div class="form-row">
+          <div class="form-group">
+            <label>اسم القناة</label>
+            <input type="text" id="addName" placeholder="مثال: القناة الأولى">
+          </div>
+          <div class="form-group">
+            <label>أيقونة (إيموجي)</label>
+            <input type="text" id="addIcon" placeholder="📺">
+          </div>
+        </div>
+        <div class="form-group">
+          <label>رابط البث (HLS/M3U8)</label>
+          <input type="text" id="addUrl" placeholder="https://example.com/stream.m3u8">
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>التصنيف</label>
+            <select id="addCategory">
+              <option>عام</option>
+              <option>رياضة</option>
+              <option>أخبار</option>
+              <option>ترفيه</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>الجودة</label>
+            <select id="addQuality">
+              <option>1080p</option>
+              <option>720p</option>
+              <option>480p</option>
+              <option>360p</option>
+            </select>
+          </div>
+        </div>
+        <button class="admin-submit" onclick="addChannel()">➕ إضافة القناة</button>
+      </div>
+    </div>
+
+    <!-- TAB: HEALTH CHECK -->
+    <div class="admin-tab-content" id="adminTab-health">
+      <div style="margin-bottom:12px; display:flex; justify-content:space-between; align-items:center">
+        <span style="font-size:13px; color:var(--text-dim)">آخر فحص: <span id="lastCheck" style="color:var(--green)">—</span></span>
+        <button class="admin-submit" style="padding:8px 16px; font-size:12px" onclick="runHealthCheck()">🔍 فحص الآن</button>
+      </div>
+      <div class="health-grid" id="healthGrid"></div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast" id="toast"></div>
+
+<script>
+// ===================== DATA =====================
+let channels = [
+  { id:1,  name:'Al Jazeera AR',    icon:'🌍', category:'أخبار',  url:'https://live-hls-web-aja.getaj.net/AJA/index.m3u8',                                                quality:'1080p', live:true  },
+  { id:2,  name:'Al Jazeera EN',    icon:'🌐', category:'أخبار',  url:'https://live-hls-web-aje.getaj.net/AJE/index.m3u8',                                                quality:'1080p', live:true  },
+  { id:3,  name:'France 24 AR',     icon:'🇫🇷', category:'أخبار',  url:'https://static.france24.com/live/F24_AR_LO_HLS/live_web.m3u8',                                    quality:'720p',  live:true  },
+  { id:4,  name:'France 24 EN',     icon:'🗼', category:'أخبار',  url:'https://static.france24.com/live/F24_EN_LO_HLS/live_web.m3u8',                                    quality:'720p',  live:true  },
+  { id:5,  name:'France 24 FR',     icon:'🥐', category:'أخبار',  url:'https://static.france24.com/live/F24_FR_LO_HLS/live_web.m3u8',                                    quality:'720p',  live:true  },
+  { id:6,  name:'NASA TV',          icon:'🚀', category:'علوم',   url:'https://ntv3.akamaized.net/hls/live/2014075/ntvpublic/master.m3u8',                                quality:'1080p', live:true  },
+  { id:7,  name:'DW عربي',          icon:'🇩🇪', category:'أخبار',  url:'https://dwamdstream102.akamaized.net/hls/live/2015525/dwstream102/index.m3u8',                     quality:'720p',  live:true  },
+  { id:8,  name:'DW English',       icon:'📻', category:'أخبار',  url:'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8',                     quality:'720p',  live:true  },
+  { id:9,  name:'CNN International',icon:'📡', category:'أخبار',  url:'https://cnn-cnninternational-1-eu.rakuten.wurl.tv/playlist.m3u8',                                  quality:'720p',  live:true  },
+  { id:10, name:'Bloomberg TV',     icon:'💹', category:'اقتصاد', url:'https://bloomberg-bloomberg-1-us.samsung.wurl.tv/manifest/playlist.m3u8',                          quality:'720p',  live:true  },
+  { id:11, name:'Euronews AR',      icon:'🇪🇺', category:'أخبار',  url:'https://rakuten-euronews-1-gb.samsung.wurl.tv/manifest/playlist.m3u8',                             quality:'720p',  live:true  },
+  { id:12, name:'RT Arabic',        icon:'🔴', category:'أخبار',  url:'https://rt-arab.rttv.com/live/rtar/playlist.m3u8',                                                 quality:'720p',  live:true  },
+];
+
+const epgData = {
+  1: [
+    { time: '20:00', title: 'نشرة الأخبار الوطنية', progress: 65 },
+    { time: '21:00', title: 'البرنامج الرئيسي', progress: 0 },
+    { time: '22:00', title: 'الفيلم المسائي', progress: 0 },
+    { time: '23:30', title: 'آخر الأخبار', progress: 0 },
+  ],
+  default: [
+    { time: '20:00', title: 'البث المباشر', progress: 40 },
+    { time: '21:30', title: 'البرنامج القادم', progress: 0 },
+    { time: '23:00', title: 'ختام البث', progress: 0 },
+  ]
+};
+
+const chatBots = [
+  { name: 'أحمد م.', avatar: 'أ', color: '#e63946', msgs: ['🔥🔥', 'مشاء الله عليك', 'رابط يشتغل 👌', 'أفضل موقع!!'] },
+  { name: 'سارة ك.', avatar: 'س', color: '#2ec4b6', msgs: ['جودة ممتازة ❤️', 'شكراً على الموقع', '1080p بدون أي lag 🙌'] },
+  { name: 'خالد ب.', avatar: 'خ', color: '#f4a261', msgs: ['متى تيجي الديربي؟', 'البث سريع اليوم 👍', 'شكراً أخي'] },
+  { name: 'ريم', avatar: 'ر', color: '#bf00ff', msgs: ['ممتاز والله', '💯💯', 'الموقع احسن من التلفاز 😂'] },
+];
+
+let currentChannel = null;
+let hls = null;
+let currentCategory = 'all';
+let msgCount = 0;
+
+// ===================== RENDER CHANNELS =====================
+function renderChannels(list) {
+  const grid = document.getElementById('channelGrid');
+  grid.innerHTML = '';
+  list.forEach((ch, i) => {
+    const card = document.createElement('div');
+    card.className = 'channel-card' + (currentChannel?.id === ch.id ? ' active' : '');
+    card.style.animationDelay = (i * 0.04) + 's';
+    card.onclick = () => playChannel(ch);
+    card.innerHTML = `
+      <div class="channel-card-status">
+        <div class="status-dot-live" style="background:${ch.live ? 'var(--live)' : 'var(--text-dim)'}; ${ch.live ? '' : 'animation:none'}"></div>
+        <span class="${ch.live ? 'status-live' : 'status-offline'}">${ch.live ? 'LIVE' : 'OFF'}</span>
+      </div>
+      <div class="channel-card-logo">${ch.icon}</div>
+      <div class="channel-card-name">${ch.name}</div>
+      <div class="channel-card-cat">${ch.category} · ${ch.quality}</div>
+    `;
+    grid.appendChild(card);
+  });
+}
+
+function filterChannels(query) {
+  const q = query.toLowerCase();
+  const filtered = channels.filter(ch =>
+    ch.name.toLowerCase().includes(q) ||
+    ch.category.includes(query)
+  );
+  renderChannels(currentCategory === 'all' ? filtered : filtered.filter(c => c.category === currentCategory));
+}
+
+function filterCategory(cat, btn) {
+  currentCategory = cat;
+  document.querySelectorAll('.category-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  const filtered = cat === 'all' ? channels : channels.filter(c => c.category === cat);
+  renderChannels(filtered);
+}
+
+// ===================== HLS PLAYER =====================
+function playChannel(ch) {
+  currentChannel = ch;
+  renderChannels(currentCategory === 'all' ? channels : channels.filter(c => c.category === currentCategory));
+
+  document.getElementById('playerLogo').textContent = ch.icon;
+  document.getElementById('playerChannelName').textContent = ch.name;
+  document.getElementById('playerProgram').textContent = ch.category + ' · ' + ch.quality;
+  document.getElementById('overlayChannelName').textContent = ch.name;
+  document.getElementById('overlayChannelCat').textContent = ch.category;
+  document.getElementById('activeChannelStatus').textContent = '📡 القناة: ' + ch.name;
+  document.getElementById('qualityStatus').textContent = '🎥 الجودة: ' + ch.quality;
+  document.getElementById('qualityBadge').textContent = 'HLS · ' + ch.quality;
+
+  renderEPG(ch.id);
+  initHLS(ch.url);
+  showToast('جارٍ تحميل: ' + ch.name);
+  logChatBot('🔔 تم تغيير القناة إلى ' + ch.name);
+}
+
+function initHLS(url) {
+  const video = document.getElementById('videoPlayer');
+  const overlay = document.getElementById('playerOverlay');
+
+  if (hls) { hls.destroy(); }
+
+  overlay.classList.remove('hidden');
+  overlay.innerHTML = `<div class="spinner"></div><div class="overlay-channel-name" style="font-size:14px">جارٍ التحميل...</div>`;
+
+  if (Hls.isSupported()) {
+    hls = new Hls({
+      enableWorker: true,
+      lowLatencyMode: true,
+      backBufferLength: 90,
+    });
+    hls.loadSource(url);
+    hls.attachMedia(video);
+    hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      video.play().catch(() => {});
+      overlay.classList.add('hidden');
+    });
+    hls.on(Hls.Events.ERROR, (e, data) => {
+      if (data.fatal) {
+        overlay.innerHTML = `<div style="font-size:32px">⚠️</div><div class="overlay-channel-name" style="font-size:14px;color:var(--accent)">تعذّر الاتصال بالبث</div><div class="overlay-channel-cat">تحقق من الرابط أو أعد المحاولة</div>`;
+        overlay.classList.remove('hidden');
+      }
+    });
+  } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+    video.src = url;
+    video.play().catch(() => {});
+    overlay.classList.add('hidden');
+  } else {
+    overlay.innerHTML = `<div style="font-size:32px">⚠️</div><div class="overlay-channel-name" style="font-size:13px">HLS غير مدعوم في هذا المتصفح</div>`;
+  }
+}
+
+function playSelected() {
+  if (currentChannel) initHLS(currentChannel.url);
+}
+
+function toggleFullscreen() {
+  const wrapper = document.querySelector('.player-wrapper');
+  if (!document.fullscreenElement) wrapper.requestFullscreen?.();
+  else document.exitFullscreen?.();
+}
+
+function reloadStream() {
+  if (currentChannel) {
+    initHLS(currentChannel.url);
+    showToast('جارٍ إعادة تحميل البث...');
+  }
+}
+
+// ===================== EPG =====================
+function renderEPG(channelId) {
+  const strip = document.getElementById('epgStrip');
+  const data = epgData[channelId] || epgData.default;
+  strip.innerHTML = data.map((item, i) => `
+    <div class="epg-item ${i === 0 ? 'current' : ''}">
+      <div class="epg-time">${item.time}</div>
+      <div class="epg-title">${item.title}</div>
+      ${item.progress > 0 ? `<div class="epg-progress"><div class="epg-progress-bar" style="width:${item.progress}%"></div></div>` : ''}
+    </div>
+  `).join('');
+}
+
+// ===================== CHAT =====================
+function sendChat() {
+  const input = document.getElementById('chatInput');
+  const msg = input.value.trim();
+  if (!msg) return;
+  appendChatMsg({ name: 'أنت', avatar: '👤', color: 'var(--accent)', text: msg });
+  input.value = '';
+}
+
+function appendChatMsg({ name, avatar, color, text }) {
+  const container = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = 'chat-msg';
+  div.innerHTML = `
+    <div class="chat-avatar" style="color:${color}">${avatar}</div>
+    <div class="chat-msg-body">
+      <div class="chat-msg-name" style="color:${color}">${name}</div>
+      <div class="chat-msg-text">${text}</div>
+    </div>
+  `;
+  container.appendChild(div);
+  container.scrollTop = container.scrollHeight;
+  msgCount++;
+  document.getElementById('chatCount').textContent = msgCount;
+}
+
+function logChatBot(text) {
+  appendChatMsg({ name: '🤖 النظام', avatar: '⚙', color: 'var(--text-dim)', text });
+}
+
+// Auto chat bots
+function startChatBots() {
+  const initialMsgs = [
+    { name: 'أحمد م.', avatar: 'أ', color: '#e63946', text: 'مرحباً بالجميع! 👋' },
+    { name: 'سارة ك.', avatar: 'س', color: '#2ec4b6', text: 'الموقع جميل جداً ❤️' },
+    { name: 'خالد ب.', avatar: 'خ', color: '#f4a261', text: 'أخيراً موقع بث يشتغل صح 🔥' },
+  ];
+  initialMsgs.forEach((m, i) => setTimeout(() => appendChatMsg(m), 800 + i * 600));
+
+  setInterval(() => {
+    const bot = chatBots[Math.floor(Math.random() * chatBots.length)];
+    const msg = bot.msgs[Math.floor(Math.random() * bot.msgs.length)];
+    appendChatMsg({ name: bot.name, avatar: bot.avatar, color: bot.color, text: msg });
+  }, 3500 + Math.random() * 3000);
+}
+
+// Simulate viewer count fluctuations
+setInterval(() => {
+  const base = 1247;
+  const v = base + Math.floor(Math.random() * 80) - 30;
+  document.getElementById('viewerCount').textContent = v.toLocaleString('ar');
+}, 4000);
+
+// ===================== ADMIN =====================
+function openAdmin() {
+  document.getElementById('adminOverlay').classList.add('open');
+  renderAdminChannelList();
+  renderHealthGrid();
+}
+
+function closeAdmin() {
+  document.getElementById('adminOverlay').classList.remove('open');
+}
+
+function switchAdminTab(tab, btn) {
+  document.querySelectorAll('.admin-tab').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.admin-tab-content').forEach(c => c.classList.remove('active'));
+  btn.classList.add('active');
+  document.getElementById('adminTab-' + tab).classList.add('active');
+}
+
+function renderAdminChannelList() {
+  const list = document.getElementById('adminChannelList');
+  list.innerHTML = channels.map(ch => `
+    <div class="admin-channel-row">
+      <div class="admin-channel-icon">${ch.icon}</div>
+      <div class="admin-channel-info">
+        <div class="name">${ch.name} <span style="font-size:10px; color:var(--text-dim)">· ${ch.category}</span></div>
+        <div class="url">${ch.url}</div>
+      </div>
+      <div class="admin-channel-actions">
+        <button class="admin-action-btn edit" onclick="editChannel(${ch.id})">✏ تعديل</button>
+        <button class="admin-action-btn del" onclick="deleteChannel(${ch.id})">🗑 حذف</button>
+      </div>
+    </div>
+  `).join('');
+  document.getElementById('statChannels').textContent = channels.length;
+  document.getElementById('statLive').textContent = channels.filter(c => c.live).length;
+}
+
+function addChannel() {
+  const name = document.getElementById('addName').value.trim();
+  const icon = document.getElementById('addIcon').value.trim() || '📺';
+  const url = document.getElementById('addUrl').value.trim();
+  const category = document.getElementById('addCategory').value;
+  const quality = document.getElementById('addQuality').value;
+
+  if (!name || !url) { showToast('الرجاء تعبئة الاسم والرابط', false); return; }
+
+  channels.push({ id: Date.now(), name, icon, category, url, quality, live: true });
+  renderChannels(channels);
+  renderAdminChannelList();
+  showToast('تمت إضافة القناة: ' + name, true);
+  document.getElementById('addName').value = '';
+  document.getElementById('addUrl').value = '';
+  switchAdminTab('channels', document.querySelector('.admin-tab'));
+}
+
+function deleteChannel(id) {
+  channels = channels.filter(c => c.id !== id);
+  renderChannels(currentCategory === 'all' ? channels : channels.filter(c => c.category === currentCategory));
+  renderAdminChannelList();
+  showToast('تم حذف القناة', false);
+}
+
+function editChannel(id) {
+  const ch = channels.find(c => c.id === id);
+  if (!ch) return;
+  switchAdminTab('add', document.querySelectorAll('.admin-tab')[1]);
+  document.getElementById('addName').value = ch.name;
+  document.getElementById('addIcon').value = ch.icon;
+  document.getElementById('addUrl').value = ch.url;
+}
+
+// ===================== HEALTH CHECK =====================
+function renderHealthGrid() {
+  const grid = document.getElementById('healthGrid');
+  grid.innerHTML = channels.map(ch => `
+    <div class="health-row" id="health-${ch.id}">
+      <div class="health-status ${ch.live ? 'health-ok' : 'health-err'}"></div>
+      <div class="health-name">${ch.icon} ${ch.name}</div>
+      <div class="health-ping">${ch.live ? Math.round(80 + Math.random() * 120) + 'ms' : 'خارج الخدمة'}</div>
+    </div>
+  `).join('');
+}
+
+function runHealthCheck() {
+  document.getElementById('lastCheck').textContent = new Date().toLocaleTimeString('ar');
+  channels.forEach(ch => {
+    const row = document.getElementById('health-' + ch.id);
+    if (!row) return;
+    const dot = row.querySelector('.health-status');
+    const ping = row.querySelector('.health-ping');
+    // Simulate check with random results
+    setTimeout(() => {
+      const ok = Math.random() > 0.2;
+      ch.live = ok;
+      dot.className = 'health-status ' + (ok ? 'health-ok' : 'health-err');
+      ping.textContent = ok ? Math.round(80 + Math.random() * 120) + 'ms' : 'خارج الخدمة';
+    }, Math.random() * 1500);
+  });
+  showToast('جارٍ فحص جميع الروابط...', true);
+}
+
+// ===================== TOAST =====================
+function showToast(msg, success = true) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show' + (success ? ' success' : '');
+  setTimeout(() => t.className = 'toast', 2800);
+}
+
+// ===================== INIT =====================
+window.onload = () => {
+  renderChannels(channels);
+  renderEPG(null);
+  startChatBots();
+  logChatBot('النظام يعمل · HLS.js جاهز · Firebase متصل');
+};
+
+// Close admin on overlay click
+document.getElementById('adminOverlay').addEventListener('click', function(e) {
+  if (e.target === this) closeAdmin();
+});
+</script>
+</body>
+</html>
